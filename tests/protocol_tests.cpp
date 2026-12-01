@@ -3,13 +3,15 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
+#include <vector>
 
-namespace aegis::common {
+using namespace std;
+using namespace aegis::common;
+
 namespace {
 
-constexpr std::string_view kTestSecretKey = "AEGIS-SECRET-KEY-2026";
+const string kTestSecretKey = "AEGIS-SECRET-KEY-2026";
 
 TEST(ProtocolTest, WirePacketHasExactPackedSize) {
     EXPECT_EQ(sizeof(RadarPlotWirePacket), 57U);
@@ -17,17 +19,16 @@ TEST(ProtocolTest, WirePacketHasExactPackedSize) {
 }
 
 TEST(ProtocolTest, EncodeDecodeRoundtripPreservesAllFields) {
-    const RadarPlot original{
-        .trackId = 1042U,
-        .timestampMs = 1735689600123ULL,
-        .rangeMeters = 45230.75F,
-        .azimuthDeg = 217.5F,
-        .speedMps = 310.25F,
-        .iff = IffCode::Foe
-    };
+    RadarPlot original{};
+    original.trackId = 1042U;
+    original.timestampMs = 1735689600123ULL;
+    original.rangeMeters = 45230.75f;
+    original.azimuthDeg = 217.5f;
+    original.speedMps = 310.25f;
+    original.iff = IffCode::Foe;
 
-    const auto wireBytes = PacketCodec::encode(original, kTestSecretKey);
-    const auto decoded = PacketCodec::decode(wireBytes, kTestSecretKey);
+    vector<uint8_t> wireBytes = PacketCodec::encode(original, kTestSecretKey);
+    optional<RadarPlot> decoded = PacketCodec::decode(wireBytes, kTestSecretKey);
 
     ASSERT_TRUE(decoded.has_value());
     EXPECT_EQ(decoded->trackId, original.trackId);
@@ -39,58 +40,57 @@ TEST(ProtocolTest, EncodeDecodeRoundtripPreservesAllFields) {
 }
 
 TEST(ProtocolTest, DecodeRejectsTamperedPacket) {
-    const RadarPlot original{
-        .trackId = 7U,
-        .timestampMs = 999999ULL,
-        .rangeMeters = 12000.0F,
-        .azimuthDeg = 45.0F,
-        .speedMps = 200.0F,
-        .iff = IffCode::Friend
-    };
+    RadarPlot original{};
+    original.trackId = 7U;
+    original.timestampMs = 999999ULL;
+    original.rangeMeters = 12000.0f;
+    original.azimuthDeg = 45.0f;
+    original.speedMps = 200.0f;
+    original.iff = IffCode::Friend;
 
-    auto wireBytes = PacketCodec::encode(original, kTestSecretKey);
+    vector<uint8_t> wireBytes = PacketCodec::encode(original, kTestSecretKey);
 
-    // Simulate attacker changing the IFF byte in transit (packet spoofing)
-    wireBytes[24] = static_cast<std::uint8_t>(IffCode::Foe);
+    // Simulate attacker modifying the IFF byte in transit
+    wireBytes[24] = static_cast<uint8_t>(IffCode::Foe);
 
-    const auto decoded = PacketCodec::decode(wireBytes, kTestSecretKey);
+    optional<RadarPlot> decoded = PacketCodec::decode(wireBytes, kTestSecretKey);
     EXPECT_FALSE(decoded.has_value());
 }
 
 TEST(ProtocolTest, DecodeRejectsWrongKeyOrTruncatedBuffer) {
-    const RadarPlot original{
-        .trackId = 99U,
-        .timestampMs = 123456789ULL,
-        .rangeMeters = 5000.0F,
-        .azimuthDeg = 180.0F,
-        .speedMps = 150.0F,
-        .iff = IffCode::Unknown
-    };
+    RadarPlot original{};
+    original.trackId = 99U;
+    original.timestampMs = 123456789ULL;
+    original.rangeMeters = 5000.0f;
+    original.azimuthDeg = 180.0f;
+    original.speedMps = 150.0f;
+    original.iff = IffCode::Unknown;
 
-    const auto wireBytes = PacketCodec::encode(original, kTestSecretKey);
+    vector<uint8_t> wireBytes = PacketCodec::encode(original, kTestSecretKey);
 
     EXPECT_FALSE(PacketCodec::decode(wireBytes, "WRONG-KEY").has_value());
-    EXPECT_FALSE(PacketCodec::decode(std::span<const std::uint8_t>(wireBytes.data(), 20), kTestSecretKey).has_value());
+
+    vector<uint8_t> truncated(wireBytes.begin(), wireBytes.begin() + 20);
+    EXPECT_FALSE(PacketCodec::decode(truncated, kTestSecretKey).has_value());
 }
 
 TEST(GeometryTest, RadarPolarCartesianConversionsFollowNorthClockwiseConvention) {
     // 0 deg = North (+Y)
-    const Vec2 north = polarToCartesian({1000.0, 0.0});
+    Vec2 north = polarToCartesian({1000.0, 0.0});
     EXPECT_NEAR(north.x, 0.0, 1e-6);
     EXPECT_NEAR(north.y, 1000.0, 1e-6);
 
     // 90 deg = East (+X)
-    const Vec2 east = polarToCartesian({1000.0, 90.0});
+    Vec2 east = polarToCartesian({1000.0, 90.0});
     EXPECT_NEAR(east.x, 1000.0, 1e-6);
     EXPECT_NEAR(east.y, 0.0, 1e-6);
 
     // Roundtrip
-    const PolarCoord polar = cartesianToPolar({-500.0, -500.0});
+    PolarCoord polar = cartesianToPolar({-500.0, -500.0});
     EXPECT_NEAR(polar.azimuthDeg, 225.0, 1e-6);
-    const Vec2 back = polarToCartesian(polar);
+    Vec2 back = polarToCartesian(polar);
     EXPECT_NEAR(back.x, -500.0, 1e-6);
     EXPECT_NEAR(back.y, -500.0, 1e-6);
 }
 
 } // namespace
-} // namespace aegis::common

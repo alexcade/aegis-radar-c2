@@ -3,11 +3,11 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
-#include <numeric>
 #include <thread>
-#include <vector>
 
-namespace aegis::common {
+using namespace std;
+using namespace aegis::common;
+
 namespace {
 
 TEST(ThreadSafeQueueTest, PreservesFifoOrderAndTryPopOnEmpty) {
@@ -29,19 +29,19 @@ TEST(ThreadSafeQueueTest, PreservesFifoOrderAndTryPopOnEmpty) {
 
 TEST(ThreadSafeQueueTest, MultiThreadedProducerConsumerReceivesAllItems) {
     ThreadSafeQueue<int> queue;
-    constexpr int kItemCount = 1000;
+    const int kItemCount = 1000;
 
-    std::atomic<long long> consumedSum{0};
-    std::atomic<int> consumedCount{0};
+    atomic<long long> consumedSum{0};
+    atomic<int> consumedCount{0};
 
-    std::thread consumer([&]() {
+    thread consumer([&]() {
         while (auto item = queue.waitPop()) {
-            consumedSum.fetch_add(*item, std::memory_order_relaxed);
-            consumedCount.fetch_add(1, std::memory_order_relaxed);
+            consumedSum += *item;
+            consumedCount += 1;
         }
     });
 
-    std::thread producer([&]() {
+    thread producer([&]() {
         for (int i = 1; i <= kItemCount; ++i) {
             queue.push(i);
         }
@@ -51,19 +51,19 @@ TEST(ThreadSafeQueueTest, MultiThreadedProducerConsumerReceivesAllItems) {
     producer.join();
     consumer.join();
 
-    const long long expectedSum = static_cast<long long>(kItemCount) * (kItemCount + 1) / 2;
+    long long expectedSum = static_cast<long long>(kItemCount) * (kItemCount + 1) / 2;
     EXPECT_EQ(consumedCount.load(), kItemCount);
     EXPECT_EQ(consumedSum.load(), expectedSum);
 }
 
 TEST(ThreadSafeQueueTest, ShutdownUnblocksWaitingConsumer) {
     ThreadSafeQueue<int> queue;
-    std::atomic<bool> exited{false};
+    atomic<bool> exited{false};
 
-    std::thread consumer([&]() {
-        const auto result = queue.waitPop();
+    thread consumer([&]() {
+        auto result = queue.waitPop();
         EXPECT_FALSE(result.has_value());
-        exited.store(true);
+        exited = true;
     });
 
     queue.shutdown();
@@ -73,4 +73,3 @@ TEST(ThreadSafeQueueTest, ShutdownUnblocksWaitingConsumer) {
 }
 
 } // namespace
-} // namespace aegis::common

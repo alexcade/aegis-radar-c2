@@ -2,27 +2,21 @@
 
 #include "common/protocol/radar_plot_packet.hpp"
 
-#include <array>
 #include <cstdint>
 #include <optional>
-#include <span>
-#include <string_view>
+#include <string>
+#include <vector>
 
 namespace aegis::common {
 
+// Converts RadarPlot structs to signed network bytes and back
 class PacketCodec {
 public:
-    using WireBuffer = std::array<std::uint8_t, kRadarPlotWireSize>;
+    // Serialize plot to network byte order and attach HMAC-SHA256 signature
+    static std::vector<uint8_t> encode(const RadarPlot& plot, const std::string& secretKey);
 
-    // Serialize RadarPlot to Big-Endian bytes and append HMAC-SHA256 tag
-    [[nodiscard]] static WireBuffer encode(
-        const RadarPlot& plot,
-        std::string_view secretKey) noexcept;
-
-    // Validate packet length and HMAC-SHA256; returns std::nullopt if invalid or tampered
-    [[nodiscard]] static std::optional<RadarPlot> decode(
-        std::span<const std::uint8_t> rawBytes,
-        std::string_view secretKey) noexcept;
+    // Verify signature and deserialize; returns std::nullopt if invalid or tampered
+    static std::optional<RadarPlot> decode(const std::vector<uint8_t>& rawBytes, const std::string& secretKey);
 };
 
 } // namespace aegis::common

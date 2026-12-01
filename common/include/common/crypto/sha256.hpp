@@ -3,31 +3,33 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
+#include <vector>
 
 namespace aegis::common {
 
+// Standard SHA-256 hash generator (produces a 32-byte fingerprint)
 class Sha256 {
 public:
-    static constexpr std::size_t kDigestSize = 32;
-    static constexpr std::size_t kBlockSize = 64;
+    static const size_t kDigestSize = 32;
+    static const size_t kBlockSize = 64;
 
-    using Digest = std::array<std::uint8_t, kDigestSize>;
+    using Digest = std::array<uint8_t, kDigestSize>;
 
     Sha256();
 
-    void update(std::span<const std::uint8_t> data) noexcept;
-    [[nodiscard]] Digest finalize() noexcept;
+    void update(const uint8_t* data, size_t length);
+    void update(const std::vector<uint8_t>& data);
+    Digest finalize();
 
-    [[nodiscard]] static Digest hash(std::span<const std::uint8_t> data) noexcept;
+    static Digest hash(const std::vector<uint8_t>& data);
 
 private:
-    void transformBlock(const std::uint8_t block[kBlockSize]) noexcept;
+    void transformBlock(const uint8_t block[kBlockSize]);
 
-    std::array<std::uint32_t, 8> state_{};
-    std::array<std::uint8_t, kBlockSize> buffer_{};
-    std::size_t bufferLength_{0};
-    std::uint64_t totalBitLength_{0};
+    std::array<uint32_t, 8> state_{};
+    std::array<uint8_t, kBlockSize> buffer_{};
+    size_t bufferLength_ = 0;
+    uint64_t totalBitLength_ = 0;
 };
 
 } // namespace aegis::common

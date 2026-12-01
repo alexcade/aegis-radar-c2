@@ -4,11 +4,14 @@
 #include <bit>
 #include <cstring>
 
+using namespace std;
+
 namespace aegis::common {
 
 namespace {
 
-constexpr std::array<std::uint32_t, 64> kRoundConstants = {
+// Standard SHA-256 round constants (FIPS 180-4)
+const array<uint32_t, 64> kRoundConstants = {
     0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U,
     0x3956c25bU, 0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U,
     0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
@@ -35,17 +38,17 @@ Sha256::Sha256()
           0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U
       } {}
 
-void Sha256::update(std::span<const std::uint8_t> data) noexcept {
-    std::size_t offset = 0;
+void Sha256::update(const uint8_t* data, size_t length) {
+    size_t offset = 0;
 
-    while (offset < data.size()) {
-        const std::size_t spaceLeft = kBlockSize - bufferLength_;
-        const std::size_t toCopy = std::min(spaceLeft, data.size() - offset);
+    while (offset < length) {
+        size_t spaceLeft = kBlockSize - bufferLength_;
+        size_t toCopy = min(spaceLeft, length - offset);
 
-        std::memcpy(buffer_.data() + bufferLength_, data.data() + offset, toCopy);
+        memcpy(buffer_.data() + bufferLength_, data + offset, toCopy);
         bufferLength_ += toCopy;
         offset += toCopy;
-        totalBitLength_ += static_cast<std::uint64_t>(toCopy) * 8ULL;
+        totalBitLength_ += static_cast<uint64_t>(toCopy) * 8ULL;
 
         if (bufferLength_ == kBlockSize) {
             transformBlock(buffer_.data());
@@ -54,74 +57,76 @@ void Sha256::update(std::span<const std::uint8_t> data) noexcept {
     }
 }
 
-Sha256::Digest Sha256::finalize() noexcept {
-    // Append 0x80 padding bit
+void Sha256::update(const vector<uint8_t>& data) {
+    update(data.data(), data.size());
+}
+
+Sha256::Digest Sha256::finalize() {
     buffer_[bufferLength_++] = 0x80U;
 
-    // If not enough space for the 64-bit length field, pad and process this block
     if (bufferLength_ > 56) {
-        std::fill(buffer_.begin() + static_cast<std::ptrdiff_t>(bufferLength_), buffer_.end(), std::uint8_t{0});
+        fill(buffer_.begin() + static_cast<ptrdiff_t>(bufferLength_), buffer_.end(), uint8_t{0});
         transformBlock(buffer_.data());
         bufferLength_ = 0;
     }
 
-    std::fill(buffer_.begin() + static_cast<std::ptrdiff_t>(bufferLength_), buffer_.begin() + 56, std::uint8_t{0});
+    fill(buffer_.begin() + static_cast<ptrdiff_t>(bufferLength_), buffer_.begin() + 56, uint8_t{0});
 
     // Append message length in bits (Big-Endian)
     for (int i = 0; i < 8; ++i) {
-        buffer_[56 + static_cast<std::size_t>(i)] =
-            static_cast<std::uint8_t>((totalBitLength_ >> (56 - i * 8)) & 0xFFU);
+        buffer_[56 + static_cast<size_t>(i)] =
+            static_cast<uint8_t>((totalBitLength_ >> (56 - i * 8)) & 0xFFU);
     }
     transformBlock(buffer_.data());
 
     Digest digest{};
-    for (std::size_t i = 0; i < 8; ++i) {
-        digest[i * 4 + 0] = static_cast<std::uint8_t>((state_[i] >> 24) & 0xFFU);
-        digest[i * 4 + 1] = static_cast<std::uint8_t>((state_[i] >> 16) & 0xFFU);
-        digest[i * 4 + 2] = static_cast<std::uint8_t>((state_[i] >> 8) & 0xFFU);
-        digest[i * 4 + 3] = static_cast<std::uint8_t>(state_[i] & 0xFFU);
+    for (size_t i = 0; i < 8; ++i) {
+        digest[i * 4 + 0] = static_cast<uint8_t>((state_[i] >> 24) & 0xFFU);
+        digest[i * 4 + 1] = static_cast<uint8_t>((state_[i] >> 16) & 0xFFU);
+        digest[i * 4 + 2] = static_cast<uint8_t>((state_[i] >> 8) & 0xFFU);
+        digest[i * 4 + 3] = static_cast<uint8_t>(state_[i] & 0xFFU);
     }
     return digest;
 }
 
-Sha256::Digest Sha256::hash(std::span<const std::uint8_t> data) noexcept {
+Sha256::Digest Sha256::hash(const vector<uint8_t>& data) {
     Sha256 hasher;
     hasher.update(data);
     return hasher.finalize();
 }
 
-void Sha256::transformBlock(const std::uint8_t block[kBlockSize]) noexcept {
-    std::array<std::uint32_t, 64> w{};
+void Sha256::transformBlock(const uint8_t block[kBlockSize]) {
+    array<uint32_t, 64> w{};
 
-    for (std::size_t i = 0; i < 16; ++i) {
-        w[i] = (static_cast<std::uint32_t>(block[i * 4 + 0]) << 24) |
-               (static_cast<std::uint32_t>(block[i * 4 + 1]) << 16) |
-               (static_cast<std::uint32_t>(block[i * 4 + 2]) << 8) |
-               (static_cast<std::uint32_t>(block[i * 4 + 3]));
+    for (size_t i = 0; i < 16; ++i) {
+        w[i] = (static_cast<uint32_t>(block[i * 4 + 0]) << 24) |
+               (static_cast<uint32_t>(block[i * 4 + 1]) << 16) |
+               (static_cast<uint32_t>(block[i * 4 + 2]) << 8) |
+               (static_cast<uint32_t>(block[i * 4 + 3]));
     }
 
-    for (std::size_t i = 16; i < 64; ++i) {
-        const std::uint32_t s0 = std::rotr(w[i - 15], 7) ^ std::rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
-        const std::uint32_t s1 = std::rotr(w[i - 2], 17) ^ std::rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+    for (size_t i = 16; i < 64; ++i) {
+        uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
 
-    std::uint32_t a = state_[0];
-    std::uint32_t b = state_[1];
-    std::uint32_t c = state_[2];
-    std::uint32_t d = state_[3];
-    std::uint32_t e = state_[4];
-    std::uint32_t f = state_[5];
-    std::uint32_t g = state_[6];
-    std::uint32_t h = state_[7];
+    uint32_t a = state_[0];
+    uint32_t b = state_[1];
+    uint32_t c = state_[2];
+    uint32_t d = state_[3];
+    uint32_t e = state_[4];
+    uint32_t f = state_[5];
+    uint32_t g = state_[6];
+    uint32_t h = state_[7];
 
-    for (std::size_t i = 0; i < 64; ++i) {
-        const std::uint32_t S1 = std::rotr(e, 6) ^ std::rotr(e, 11) ^ std::rotr(e, 25);
-        const std::uint32_t ch = (e & f) ^ ((~e) & g);
-        const std::uint32_t temp1 = h + S1 + ch + kRoundConstants[i] + w[i];
-        const std::uint32_t S0 = std::rotr(a, 2) ^ std::rotr(a, 13) ^ std::rotr(a, 22);
-        const std::uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-        const std::uint32_t temp2 = S0 + maj;
+    for (size_t i = 0; i < 64; ++i) {
+        uint32_t S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        uint32_t ch = (e & f) ^ ((~e) & g);
+        uint32_t temp1 = h + S1 + ch + kRoundConstants[i] + w[i];
+        uint32_t S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+        uint32_t temp2 = S0 + maj;
 
         h = g;
         g = f;

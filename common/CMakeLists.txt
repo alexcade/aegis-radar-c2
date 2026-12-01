@@ -1,4 +1,5 @@
 add_library(aegis_common STATIC
+    src/types/geometry.cpp
     src/crypto/sha256.cpp
     src/crypto/hmac_sha256.cpp
     src/protocol/packet_codec.cpp

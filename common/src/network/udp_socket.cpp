@@ -2,7 +2,6 @@
 
 #include <cstring>
 #include <stdexcept>
-#include <string>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -14,13 +13,16 @@
 #include <unistd.h>
 #endif
 
+using namespace std;
+
 namespace aegis::common {
 
 namespace {
 
 #ifdef _WIN32
-constexpr std::uintptr_t kInvalidHandle = static_cast<std::uintptr_t>(INVALID_SOCKET);
+const uintptr_t kInvalidHandle = static_cast<uintptr_t>(INVALID_SOCKET);
 
+// Initializes Winsock2 once on Windows and cleans it up automatically on exit
 class WinsockRuntime {
 public:
     static void ensureInitialized() {
@@ -32,7 +34,7 @@ private:
     WinsockRuntime() {
         WSADATA wsaData{};
         if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-            throw std::runtime_error("Failed to initialize Winsock2");
+            throw runtime_error("Failed to initialize Winsock2");
         }
     }
 
@@ -41,7 +43,7 @@ private:
     }
 };
 #else
-constexpr int kInvalidHandle = -1;
+const int kInvalidHandle = -1;
 #endif
 
 } // namespace
@@ -49,8 +51,8 @@ constexpr int kInvalidHandle = -1;
 UdpSocket::UdpSocket() {
 #ifdef _WIN32
     WinsockRuntime::ensureInitialized();
-    const SOCKET sock = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    handle_ = static_cast<std::uintptr_t>(sock);
+    SOCKET sock = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    handle_ = static_cast<uintptr_t>(sock);
 #else
     handle_ = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 #endif
@@ -74,7 +76,7 @@ UdpSocket& UdpSocket::operator=(UdpSocket&& other) noexcept {
     return *this;
 }
 
-bool UdpSocket::bind(std::uint16_t port) noexcept {
+bool UdpSocket::bind(uint16_t port) {
     if (!isOpen()) {
         return false;
     }
@@ -85,19 +87,15 @@ bool UdpSocket::bind(std::uint16_t port) noexcept {
     addr.sin_port = htons(port);
 
 #ifdef _WIN32
-    const auto sock = static_cast<SOCKET>(handle_);
+    SOCKET sock = static_cast<SOCKET>(handle_);
 #else
-    const int sock = handle_;
+    int sock = handle_;
 #endif
 
     return ::bind(sock, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0;
 }
 
-bool UdpSocket::sendTo(
-    std::span<const std::uint8_t> data,
-    std::string_view ipAddress,
-    std::uint16_t port) const noexcept {
-
+bool UdpSocket::sendTo(const vector<uint8_t>& data, const string& ipAddress, uint16_t port) const {
     if (!isOpen()) {
         return false;
     }
@@ -106,14 +104,13 @@ bool UdpSocket::sendTo(
     dest.sin_family = AF_INET;
     dest.sin_port = htons(port);
 
-    const std::string ipStr(ipAddress);
-    if (::inet_pton(AF_INET, ipStr.c_str(), &dest.sin_addr) != 1) {
+    if (::inet_pton(AF_INET, ipAddress.c_str(), &dest.sin_addr) != 1) {
         return false;
     }
 
 #ifdef _WIN32
-    const auto sock = static_cast<SOCKET>(handle_);
-    const int sent = ::sendto(
+    SOCKET sock = static_cast<SOCKET>(handle_);
+    int sent = ::sendto(
         sock,
         reinterpret_cast<const char*>(data.data()),
         static_cast<int>(data.size()),
@@ -122,7 +119,7 @@ bool UdpSocket::sendTo(
         sizeof(dest));
     return sent == static_cast<int>(data.size());
 #else
-    const ssize_t sent = ::sendto(
+    ssize_t sent = ::sendto(
         handle_,
         data.data(),
         data.size(),
@@ -133,18 +130,15 @@ bool UdpSocket::sendTo(
 #endif
 }
 
-std::optional<UdpReceiveResult> UdpSocket::receiveFrom(
-    std::span<std::uint8_t> buffer,
-    int timeoutMs) const noexcept {
-
-    if (!isOpen() || buffer.empty()) {
-        return std::nullopt;
+optional<UdpReceiveResult> UdpSocket::receiveFrom(size_t maxBytes, int timeoutMs) const {
+    if (!isOpen() || maxBytes == 0) {
+        return nullopt;
     }
 
 #ifdef _WIN32
-    const auto sock = static_cast<SOCKET>(handle_);
+    SOCKET sock = static_cast<SOCKET>(handle_);
 #else
-    const int sock = handle_;
+    int sock = handle_;
 #endif
 
     fd_set readSet;
@@ -156,19 +150,21 @@ std::optional<UdpReceiveResult> UdpSocket::receiveFrom(
     tv.tv_usec = (timeoutMs % 1000) * 1000;
 
 #ifdef _WIN32
-    const int ready = ::select(0, &readSet, nullptr, nullptr, &tv);
+    int ready = ::select(0, &readSet, nullptr, nullptr, &tv);
 #else
-    const int ready = ::select(sock + 1, &readSet, nullptr, nullptr, &tv);
+    int ready = ::select(sock + 1, &readSet, nullptr, nullptr, &tv);
 #endif
 
     if (ready <= 0) {
-        return std::nullopt;
+        return nullopt;
     }
 
+    vector<uint8_t> buffer(maxBytes);
     sockaddr_in sender{};
+
 #ifdef _WIN32
     int senderLen = sizeof(sender);
-    const int received = ::recvfrom(
+    int received = ::recvfrom(
         sock,
         reinterpret_cast<char*>(buffer.data()),
         static_cast<int>(buffer.size()),
@@ -177,7 +173,7 @@ std::optional<UdpReceiveResult> UdpSocket::receiveFrom(
         &senderLen);
 #else
     socklen_t senderLen = sizeof(sender);
-    const ssize_t received = ::recvfrom(
+    ssize_t received = ::recvfrom(
         handle_,
         buffer.data(),
         buffer.size(),
@@ -187,20 +183,22 @@ std::optional<UdpReceiveResult> UdpSocket::receiveFrom(
 #endif
 
     if (received < 0) {
-        return std::nullopt;
+        return nullopt;
     }
+
+    buffer.resize(static_cast<size_t>(received));
 
     char ipBuffer[INET_ADDRSTRLEN]{};
     ::inet_ntop(AF_INET, &sender.sin_addr, ipBuffer, sizeof(ipBuffer));
 
     UdpReceiveResult result{};
-    result.bytesReceived = static_cast<std::size_t>(received);
+    result.data = move(buffer);
     result.senderIp = ipBuffer;
     result.senderPort = ntohs(sender.sin_port);
     return result;
 }
 
-void UdpSocket::close() noexcept {
+void UdpSocket::close() {
     if (!isOpen()) {
         return;
     }
@@ -212,7 +210,7 @@ void UdpSocket::close() noexcept {
     handle_ = kInvalidHandle;
 }
 
-bool UdpSocket::isOpen() const noexcept {
+bool UdpSocket::isOpen() const {
     return handle_ != kInvalidHandle;
 }
 

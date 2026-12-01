@@ -8,6 +8,7 @@
 
 namespace aegis::common {
 
+// Thread-safe FIFO queue for passing data between Producer and Consumer threads
 template <typename T>
 class ThreadSafeQueue {
 public:
@@ -29,7 +30,7 @@ public:
     }
 
     // Non-blocking pop: returns std::nullopt immediately if empty
-    [[nodiscard]] std::optional<T> tryPop() {
+    std::optional<T> tryPop() {
         std::lock_guard<std::mutex> lock(mutex_);
         if (queue_.empty()) {
             return std::nullopt;
@@ -39,8 +40,8 @@ public:
         return item;
     }
 
-    // Blocking pop: waits until an item is available or shutdown() is called
-    [[nodiscard]] std::optional<T> waitPop() {
+    // Blocking pop: waits until an item arrives or shutdown() is called
+    std::optional<T> waitPop() {
         std::unique_lock<std::mutex> lock(mutex_);
         cv_.wait(lock, [this]() { return !queue_.empty() || shutdown_; });
 
@@ -60,12 +61,12 @@ public:
         cv_.notify_all();
     }
 
-    [[nodiscard]] std::size_t size() const {
+    size_t size() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return queue_.size();
     }
 
-    [[nodiscard]] bool empty() const {
+    bool empty() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return queue_.empty();
     }
@@ -74,7 +75,7 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable cv_;
     std::queue<T> queue_;
-    bool shutdown_{false};
+    bool shutdown_ = false;
 };
 
 } // namespace aegis::common

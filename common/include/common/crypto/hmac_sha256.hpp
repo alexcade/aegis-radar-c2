@@ -4,34 +4,22 @@
 
 #include <array>
 #include <cstdint>
-#include <span>
-#include <string_view>
+#include <string>
+#include <vector>
 
 namespace aegis::common {
 
+// HMAC-SHA256 message authentication (prevents packet spoofing/tampering)
 class HmacSha256 {
 public:
-    static constexpr std::size_t kTagSize = Sha256::kDigestSize;
-    using Tag = std::array<std::uint8_t, kTagSize>;
+    static const size_t kTagSize = Sha256::kDigestSize;
+    using Tag = std::array<uint8_t, kTagSize>;
 
-    [[nodiscard]] static Tag compute(
-        std::span<const std::uint8_t> key,
-        std::span<const std::uint8_t> message) noexcept;
+    static Tag compute(const std::vector<uint8_t>& key, const std::vector<uint8_t>& message);
+    static Tag compute(const std::string& key, const std::vector<uint8_t>& message);
 
-    [[nodiscard]] static Tag compute(
-        std::string_view key,
-        std::span<const std::uint8_t> message) noexcept;
-
-    // Constant-time comparison to prevent timing side-channel attacks
-    [[nodiscard]] static bool verify(
-        std::span<const std::uint8_t> key,
-        std::span<const std::uint8_t> message,
-        const Tag& expectedTag) noexcept;
-
-    [[nodiscard]] static bool verify(
-        std::string_view key,
-        std::span<const std::uint8_t> message,
-        const Tag& expectedTag) noexcept;
+    static bool verify(const std::vector<uint8_t>& key, const std::vector<uint8_t>& message, const Tag& expectedTag);
+    static bool verify(const std::string& key, const std::vector<uint8_t>& message, const Tag& expectedTag);
 };
 
 } // namespace aegis::common

@@ -2,76 +2,66 @@
 
 #include <algorithm>
 
+using namespace std;
+
 namespace aegis::common {
 
 namespace {
 
-std::span<const std::uint8_t> asBytes(std::string_view text) noexcept {
-    return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
+vector<uint8_t> stringToBytes(const string& text) {
+    return vector<uint8_t>(text.begin(), text.end());
 }
 
 } // namespace
 
-HmacSha256::Tag HmacSha256::compute(
-    std::span<const std::uint8_t> key,
-    std::span<const std::uint8_t> message) noexcept {
-
-    std::array<std::uint8_t, Sha256::kBlockSize> keyBlock{};
+HmacSha256::Tag HmacSha256::compute(const vector<uint8_t>& key, const vector<uint8_t>& message) {
+    array<uint8_t, Sha256::kBlockSize> keyBlock{};
 
     if (key.size() > Sha256::kBlockSize) {
-        const auto hashedKey = Sha256::hash(key);
-        std::copy(hashedKey.begin(), hashedKey.end(), keyBlock.begin());
+        auto hashedKey = Sha256::hash(key);
+        copy(hashedKey.begin(), hashedKey.end(), keyBlock.begin());
     } else {
-        std::copy(key.begin(), key.end(), keyBlock.begin());
+        copy(key.begin(), key.end(), keyBlock.begin());
     }
 
-    std::array<std::uint8_t, Sha256::kBlockSize> innerPad{};
-    std::array<std::uint8_t, Sha256::kBlockSize> outerPad{};
+    array<uint8_t, Sha256::kBlockSize> innerPad{};
+    array<uint8_t, Sha256::kBlockSize> outerPad{};
 
-    for (std::size_t i = 0; i < Sha256::kBlockSize; ++i) {
-        innerPad[i] = static_cast<std::uint8_t>(keyBlock[i] ^ 0x36U);
-        outerPad[i] = static_cast<std::uint8_t>(keyBlock[i] ^ 0x5cU);
+    for (size_t i = 0; i < Sha256::kBlockSize; ++i) {
+        innerPad[i] = static_cast<uint8_t>(keyBlock[i] ^ 0x36U);
+        outerPad[i] = static_cast<uint8_t>(keyBlock[i] ^ 0x5cU);
     }
 
     // Inner hash: SHA256(innerPad || message)
     Sha256 innerHasher;
-    innerHasher.update(innerPad);
+    innerHasher.update(innerPad.data(), innerPad.size());
     innerHasher.update(message);
-    const auto innerDigest = innerHasher.finalize();
+    auto innerDigest = innerHasher.finalize();
 
     // Outer hash: SHA256(outerPad || innerDigest)
     Sha256 outerHasher;
-    outerHasher.update(outerPad);
-    outerHasher.update(innerDigest);
+    outerHasher.update(outerPad.data(), outerPad.size());
+    outerHasher.update(innerDigest.data(), innerDigest.size());
     return outerHasher.finalize();
 }
 
-HmacSha256::Tag HmacSha256::compute(
-    std::string_view key,
-    std::span<const std::uint8_t> message) noexcept {
-    return compute(asBytes(key), message);
+HmacSha256::Tag HmacSha256::compute(const string& key, const vector<uint8_t>& message) {
+    return compute(stringToBytes(key), message);
 }
 
-bool HmacSha256::verify(
-    std::span<const std::uint8_t> key,
-    std::span<const std::uint8_t> message,
-    const Tag& expectedTag) noexcept {
+bool HmacSha256::verify(const vector<uint8_t>& key, const vector<uint8_t>& message, const Tag& expectedTag) {
+    Tag computedTag = compute(key, message);
 
-    const Tag computedTag = compute(key, message);
-
-    // Constant-time comparison: always inspect every byte
-    std::uint8_t diff = 0;
-    for (std::size_t i = 0; i < kTagSize; ++i) {
-        diff |= static_cast<std::uint8_t>(computedTag[i] ^ expectedTag[i]);
+    // Compare all 32 bytes in constant time (prevents timing attacks)
+    uint8_t diff = 0;
+    for (size_t i = 0; i < kTagSize; ++i) {
+        diff |= static_cast<uint8_t>(computedTag[i] ^ expectedTag[i]);
     }
     return diff == 0;
 }
 
-bool HmacSha256::verify(
-    std::string_view key,
-    std::span<const std::uint8_t> message,
-    const Tag& expectedTag) noexcept {
-    return verify(asBytes(key), message, expectedTag);
+bool HmacSha256::verify(const string& key, const vector<uint8_t>& message, const Tag& expectedTag) {
+    return verify(stringToBytes(key), message, expectedTag);
 }
 
 } // namespace aegis::common
